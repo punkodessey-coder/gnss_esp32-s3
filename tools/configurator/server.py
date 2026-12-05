@@ -9,8 +9,8 @@ HERE=Path(__file__).resolve().parent
 DEFAULT_ROOT=HERE.parents[1]
 PAGE=HERE/"index.html"
 CONFIG_FILE=Path.home()/".gnss-esp32s3-configurator.json"
-DEVICE_GET={"/firmware/info","/coords","/uart","/imu","/ai/status","/network/status","/maps","/satellites","/ubx/status"}
-DEVICE_POST={"/settings/fix-timeout","/uart/baud","/ai/logging","/ai/situation-logging","/ai/report-interval","/ai/reset","/ai/reference/clear","/network/timezone","/system/reboot","/imu/calibrate","/imu/reset-calibration","/display/test"}
+DEVICE_GET={"/firmware/info","/coords","/uart","/imu","/ai/status","/network/status","/maps","/satellites","/ubx/status","/ai/profile","/ai/dataset","/ai/situation-log"}
+DEVICE_POST={"/settings/fix-timeout","/uart/baud","/ai/logging","/ai/situation-logging","/ai/report-interval","/ai/reset","/ai/reference/clear","/network/timezone","/system/reboot","/imu/calibrate","/imu/reset","/display/test"}
 DEVICE_POST_BODY={"/network/config","/ai/reference"}
 MAX_BODY=1024*1024
 
