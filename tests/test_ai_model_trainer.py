@@ -58,6 +58,31 @@ class TrainerTests(unittest.TestCase):
         finally:
             Path(path).unlink()
 
+
+    def test_spoofing_signature_uses_labelled_fix_rows_and_ignores_no_fix(self):
+        with tempfile.NamedTemporaryFile("w", newline="", encoding="utf-8", delete=False) as f:
+            fields = ["fix", "hdop", "sat_used", "gsv_snr_avg", "sat_visible", "anomaly"]
+            writer = csv.DictWriter(f, fieldnames=fields)
+            writer.writeheader()
+            for i in range(50):
+                writer.writerow(dict(fix=1, hdop=0.84, sat_used=11,
+                                     gsv_snr_avg=46.0 + (i % 5) * 0.1,
+                                     sat_visible=12, anomaly=1))
+            for _ in range(56):
+                writer.writerow(dict(fix=0, hdop=99.99, sat_used=0,
+                                     gsv_snr_avg=24, sat_visible=13, anomaly=1))
+            path = f.name
+        try:
+            rows, centers, scales, mask = trainer.train(path, role="spoofing_signature")
+            self.assertEqual(rows, 50)
+            self.assertEqual(mask, 39)
+            self.assertEqual(centers[0], 0.84)
+            self.assertEqual(centers[1], 11)
+            self.assertIn("namespace GnssSpoofingSignature", trainer.render(
+                rows, centers, scales, mask, role="spoofing_signature"))
+        finally:
+            Path(path).unlink()
+
     def test_too_few_normal_fix_rows_rejected(self):
         with tempfile.NamedTemporaryFile("w", newline="", encoding="utf-8", delete=False) as f:
             fields = ["fix", "hdop", "sat_used", "gsv_snr_avg", "sat_visible", "anomaly"]

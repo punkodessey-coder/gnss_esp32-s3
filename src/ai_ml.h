@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <math.h>
 #include "ai_trained_model.h"
+#include "ai_spoofing_kandahar.h"
 
 // Lightweight on-device online anomaly model for ESP32-S3.
 // This is a statistical ML baseline, not a trained neural network.
@@ -10,7 +11,15 @@ class GnssAiMonitor {
 public:
   GnssAiMonitor() { loadBuiltinProfile(); }
   void loadBuiltinProfile() {
-    profileEnabled_ = GnssTrainedModel::enabled && strcmp(GnssTrainedModel::role, "spoofing_signature") != 0;
+    spoofingSignatureEnabled_ = GnssTrainedModel::enabled && strcmp(GnssTrainedModel::role, "spoofing_signature") == 0;
+    profileEnabled_ = GnssTrainedModel::enabled && !spoofingSignatureEnabled_;
+    kandaharSignatureEnabled_ = GnssSpoofingSignature::enabled;
+    spoof2Mask_ = GnssSpoofingSignature::featureMask;
+    spoof2Threshold_ = (float)GnssSpoofingSignature::thresholdQ / 100.0f;
+    for (uint8_t i=0;i<6;i++) {
+      spoof2Center_[i]=(float)GnssSpoofingSignature::centerQ[i]/100.0f;
+      spoof2Scale_[i]=fmaxf(0.01f,(float)GnssSpoofingSignature::scaleQ[i]/100.0f);
+    }
     strncpy(profileRole_, GnssTrainedModel::role, sizeof(profileRole_)-1);
     profileRole_[sizeof(profileRole_)-1]=0;
     profileMask_ = GnssTrainedModel::featureMask;
@@ -27,7 +36,8 @@ public:
     for(uint8_t i=0;i<6;i++) if((mask&(1U<<i))&&(!isfinite(center[i])||!isfinite(scale[i])||scale[i]<=0)) return false;
     profileMask_=mask;profileThreshold_=threshold;profileSamples_=samples;
     strncpy(profileRole_,role,sizeof(profileRole_)-1);profileRole_[sizeof(profileRole_)-1]=0;
-    profileEnabled_=strcmp(role,"spoofing_signature")!=0;
+    spoofingSignatureEnabled_=strcmp(role,"spoofing_signature")==0;
+    profileEnabled_=!spoofingSignatureEnabled_;
     for(uint8_t i=0;i<6;i++){profileCenter_[i]=center[i];profileScale_[i]=scale[i];}
     reset();return true;
   }
@@ -117,6 +127,13 @@ public:
     uint8_t availableCount = 0;
     for (uint8_t i = 0; i < 6; ++i) if (available[i]) ++availableCount;
     if (!learningAllowed_) ++learningRejected_;
+    bool spoofSignatureMatch = false;
+    if (fix && spoofingSignatureEnabled_) {
+      spoofSignatureMatch = signatureMatches(features, available, profileMask_, profileCenter_, profileScale_, profileThreshold_);
+    }
+    if (fix && kandaharSignatureEnabled_) {
+      spoofSignatureMatch = spoofSignatureMatch || signatureMatches(features, available, spoof2Mask_, spoof2Center_, spoof2Scale_, spoof2Threshold_);
+    }
     if (!availableCount) {
       risk_ = fix ? "limited_data" : "no_fix";
       qualityScore_ = -1;
@@ -207,6 +224,10 @@ public:
       risk_ = "degrading";
     }
     if (mismatch_) risk_ = "integrity_warning";
+    else if (spoofSignatureMatch) {
+      risk_ = "spoofing_signature_match";
+      anomalyCode_ = "spoofing_signature_match";
+    }
   }
 
   uint32_t samples() const { return samples_; }
@@ -220,12 +241,17 @@ public:
   const char* motion() const { return motion_; }
   float hdopTrend() const { return hdopTrend_; }
   float cnoTrend() const { return cnoTrend_; }
-  bool offlineModelLoaded() const { return profileEnabled_; }
-  uint32_t trainingSamples() const { return profileSamples_; }
-  bool trained() const { return profileEnabled_ || featureSamples_[2] >= 12 || featureSamples_[5] >= 12 || (featureSamples_[3] >= 12 && featureSamples_[4] >= 12) || (featureSamples_[0] >= 12 && featureSamples_[1] >= 12); }
+  bool offlineModelLoaded() const { return profileEnabled_ || spoofingSignatureEnabled_ || kandaharSignatureEnabled_; }
+  uint32_t trainingSamples() const { return profileSamples_ + (kandaharSignatureEnabled_ ? GnssSpoofingSignature::trainingSamples : 0); }
+  bool trained() const { return profileEnabled_ || spoofingSignatureEnabled_ || kandaharSignatureEnabled_ || featureSamples_[2] >= 12 || featureSamples_[5] >= 12 || (featureSamples_[3] >= 12 && featureSamples_[4] >= 12) || (featureSamples_[0] >= 12 && featureSamples_[1] >= 12); }
 
 private:
   bool profileEnabled_=false;
+  bool spoofingSignatureEnabled_=false;
+  bool kandaharSignatureEnabled_=false;
+  uint8_t spoof2Mask_=0;
+  float spoof2Center_[6]={0,0,0,0,0,0},spoof2Scale_[6]={1,1,1,1,1,1};
+  float spoof2Threshold_=4.0f;
   bool learningAllowed_=true;
   uint32_t learningRejected_=0;
   uint8_t profileMask_=0;
@@ -251,6 +277,20 @@ private:
   const char* anomalyCode_ = "warming_up";
   const char* risk_ = "unknown";
   const char* motion_ = "unknown";
+
+  static bool signatureMatches(const float* features, const bool* available, uint8_t mask,
+                               const float* center, const float* scale, float threshold) {
+    uint8_t required = 0;
+    float maxZ = 0.0f;
+    for (uint8_t i=0;i<6;i++) {
+      if (!(mask & (1U << i))) continue;
+      ++required;
+      if (!available[i]) return false;
+      const float z = fabsf(features[i] - center[i]) / fmaxf(0.01f, scale[i]);
+      if (z > maxZ) maxZ = z;
+    }
+    return required >= 3 && maxZ <= threshold;
+  }
 
   static float haversineMeters(double lat1, double lon1, double lat2, double lon2) {
     const double rad = 0.017453292519943295;
