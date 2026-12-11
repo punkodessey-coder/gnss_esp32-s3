@@ -127,12 +127,12 @@ public:
     uint8_t availableCount = 0;
     for (uint8_t i = 0; i < 6; ++i) if (available[i]) ++availableCount;
     if (!learningAllowed_) ++learningRejected_;
-    bool spoofSignatureMatch = false;
+    spoofingSignatureMatch_ = false;
     if (fix && spoofingSignatureEnabled_) {
-      spoofSignatureMatch = signatureMatches(features, available, profileMask_, profileCenter_, profileScale_, profileThreshold_);
+      spoofingSignatureMatch_ = signatureMatches(features, available, profileMask_, profileCenter_, profileScale_, profileThreshold_);
     }
     if (fix && kandaharSignatureEnabled_) {
-      spoofSignatureMatch = spoofSignatureMatch || signatureMatches(features, available, spoof2Mask_, spoof2Center_, spoof2Scale_, spoof2Threshold_);
+      spoofingSignatureMatch_ = spoofingSignatureMatch_ || signatureMatches(features, available, spoof2Mask_, spoof2Center_, spoof2Scale_, spoof2Threshold_);
     }
     if (!availableCount) {
       risk_ = fix ? "limited_data" : "no_fix";
@@ -224,10 +224,6 @@ public:
       risk_ = "degrading";
     }
     if (mismatch_) risk_ = "integrity_warning";
-    else if (spoofSignatureMatch) {
-      risk_ = "spoofing_signature_match";
-      anomalyCode_ = "spoofing_signature_match";
-    }
   }
 
   uint32_t samples() const { return samples_; }
@@ -235,6 +231,7 @@ public:
   float maxZ() const { return maxZ_; }
   bool anomaly() const { return anomaly_; }
   bool mismatch() const { return mismatch_; }
+  bool spoofingSignatureMatch() const { return spoofingSignatureMatch_; }
   float mismatchSpeed() const { return mismatchSpeed_; }
   const char* anomalyCode() const { return anomalyCode_; }
   const char* risk() const { return risk_; }
@@ -268,6 +265,7 @@ private:
   float maxZ_ = 0.0f;
   bool anomaly_ = false;
   bool mismatch_ = false;
+  bool spoofingSignatureMatch_ = false;
   float mismatchSpeed_ = 0.0f;
   bool lastPositionValid_ = false;
   uint32_t lastPositionMs_ = 0;

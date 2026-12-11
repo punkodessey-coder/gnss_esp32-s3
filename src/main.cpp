@@ -602,7 +602,7 @@ String aiJson() {
     verdict = "ОБНАРУЖЕН ПОДОЗРИТЕЛЬНЫЙ ПРИЗНАК";
     situation = "Скорость, сообщаемая GNSS, не согласуется с перемещением координат.";
     reasons = "Это может указывать на нарушение целостности навигационных данных, но само по себе не доказывает спуффинг.";
-  } else if (String(aiMonitor.risk()) == "spoofing_signature_match") {
+  } else if (aiMonitor.spoofingSignatureMatch() && aiReferenceEnabled && haveFix && coordinatesAvailable && referenceDistance > aiReferenceRadiusM) {
     verdict = "СОВПАДЕНИЕ С ПРОФИЛЕМ СПУФИНГА";
     situation = "Параметры GNSS похожи на ранее сохранённую сигнатуру спуфинга.";
     reasons = "Это сходство с историческим профилем, а не самостоятельное доказательство текущей подмены координат.";
@@ -632,7 +632,7 @@ String aiJson() {
   String classification=String(aiMonitor.risk());
   if(aiReferenceEnabled&&haveFix&&coordinatesAvailable){
     if(referenceDistance>aiReferenceRadiusM){
-      if(satellites>=4&&avgGsvSnr>=25.0f){classification="spoofing_suspected";verdict="ПОДОЗРЕНИЕ НА ПОДМЕНУ КООРДИНАТ";situation="FIX получен, но позиция вне контрольного радиуса при относительно сохранном уровне сигналов.";reasons="Отклонение "+String(referenceDistance,1)+" м при допуске "+String(aiReferenceRadiusM,1)+" м. Это подозрительный признак, но не доказательство спуфинга.";}
+      if(satellites>=4&&avgGsvSnr>=25.0f){classification=aiMonitor.spoofingSignatureMatch()?"spoofing_signature_match":"spoofing_suspected";verdict="ПОДОЗРЕНИЕ НА ПОДМЕНУ КООРДИНАТ";situation="FIX получен, но позиция вне контрольного радиуса при относительно сохранном уровне сигналов.";reasons="Отклонение "+String(referenceDistance,1)+" м при допуске "+String(aiReferenceRadiusM,1)+" м. Это подозрительный признак, но не доказательство спуфинга.";}
       else{classification="position_deviation_with_weak_signal";verdict="ПОЗИЦИЯ ВНЕ КОНТРОЛЬНОЙ ЗОНЫ — СЛАБЫЙ ПРИЁМ";situation="Координаты вышли за допустимый радиус, качество приёма снижено.";reasons="Отклонение "+String(referenceDistance,1)+" м; спутников в решении: "+String(satellites)+"; средний SNR: "+String(avgGsvSnr,1)+" дБ.";}
     }else{classification="inside_reference";if(!aiMonitor.anomaly()){verdict="НОРМА — КООРДИНАТЫ В ДОПУСТИМОЙ ЗОНЕ";situation="Текущая позиция находится в пределах контрольного радиуса.";reasons="Отклонение "+String(referenceDistance,1)+" м из допустимых "+String(aiReferenceRadiusM,1)+" м. Качество сигналов оценивается отдельно.";}}
   }else if(!haveFix&&satellitesVisible>0&&avgGsvSnr>0&&avgGsvSnr<20.0f){classification="interference_possible";verdict="ВОЗМОЖНЫ ПОМЕХИ GNSS";situation="Фикс отсутствует, а наблюдаемый уровень сигналов низкий.";reasons="Возможны помехи или слабое покрытие; по NMEA нельзя доказать глушение.";}
